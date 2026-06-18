@@ -6,12 +6,13 @@ PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH:-}"
 usage() {
   cat <<'USAGE'
 Usage:
-  open-with-ai <claude|codex|devin|antigravity|get-path> [finder-path ...]
+  open-with-ai <claude|codex|gemini|codex-app|devin|antigravity|get-path> [finder-path ...]
 
 Environment:
   OPEN_WITH_AI_TERMINAL_APP     Terminal app path. Default: /Applications/iTerm.app
   OPEN_WITH_AI_CLAUDE_PROFILE   iTerm profile for Claude Code. Default: Grass
-  OPEN_WITH_AI_CODEX_PROFILE    iTerm profile for Codex Code. Default: Ocean
+  OPEN_WITH_AI_CODEX_PROFILE    iTerm profile for Codex CLI. Default: Ocean
+  OPEN_WITH_AI_GEMINI_PROFILE   iTerm profile for Gemini CLI. Default: Default
   OPEN_WITH_AI_DRY_RUN=1        Print what would run without opening anything.
 USAGE
 }
@@ -107,6 +108,33 @@ resolve_target_folder() {
   fi
 }
 
+resolve_folder_only() {
+  local candidate=""
+
+  for arg in "$@"; do
+    if [[ -n "$arg" ]]; then
+      candidate="$arg"
+      break
+    fi
+  done
+
+  if [[ -z "$candidate" ]]; then
+    candidate="$(finder_selected_item)"
+  fi
+
+  if [[ -z "$candidate" ]]; then
+    candidate="$(finder_front_folder)"
+  fi
+
+  if [[ ! -d "$candidate" ]]; then
+    notify_error "Codex App funktioniert nur mit Ordnern"
+    printf 'Codex App action requires a folder: %s\n' "$candidate" >&2
+    return 1
+  fi
+
+  absolute_path "$candidate"
+}
+
 resolve_target_paths() {
   local paths=()
   local candidate
@@ -138,6 +166,18 @@ resolve_cli() {
   local name="$1"
   if command -v "$name" >/dev/null 2>&1; then
     command -v "$name"
+  elif [[ -d "$HOME/.nvm/versions/node" ]]; then
+    local nvm_matches=("$HOME"/.nvm/versions/node/*/bin/"$name")
+    local nvm_match=""
+    local candidate
+    for candidate in "${nvm_matches[@]}"; do
+      nvm_match="$candidate"
+    done
+    if [[ -x "$nvm_match" ]]; then
+      printf '%s' "$nvm_match"
+      return 0
+    fi
+    printf '%s' "$name"
   else
     printf '%s' "$name"
   fi
@@ -201,6 +241,41 @@ open_app_with_folder() {
   /usr/bin/open -a "$app_path" "$folder"
 }
 
+open_codex_app_with_folder() {
+  local folder="$1"
+
+  if [[ ! -d "$folder" ]]; then
+    notify_error "Codex App kann nur Ordner öffnen"
+    printf 'Codex App action requires a folder: %s\n' "$folder" >&2
+    return 1
+  fi
+
+  local codex_bin
+  codex_bin="$(resolve_cli codex)"
+
+  local was_running="0"
+  if /usr/bin/pgrep -x Codex >/dev/null 2>&1; then
+    was_running="1"
+  fi
+
+  if [[ "${OPEN_WITH_AI_DRY_RUN:-}" == "1" ]]; then
+    printf 'codex_app=/Applications/Codex.app\nfolder=%s\ncommand=%s app %s\nwas_running=%s\n' \
+      "$folder" \
+      "$(shell_quote "$codex_bin")" \
+      "$(shell_quote "$folder")" \
+      "$was_running"
+    return 0
+  fi
+
+  /usr/bin/open -a Codex >/dev/null 2>&1 || /usr/bin/open -a "/Applications/Codex.app" >/dev/null 2>&1 || true
+
+  if [[ "$was_running" != "1" ]]; then
+    sleep 2.5
+  fi
+
+  "$codex_bin" app "$folder"
+}
+
 copy_paths_to_clipboard() {
   local paths
   paths="$(resolve_target_paths "$@")"
@@ -228,11 +303,10 @@ main() {
   local action="$1"
   shift
 
-  local folder
-  folder="$(resolve_target_folder "$@")"
-
   case "$action" in
     claude)
+      local folder
+      folder="$(resolve_target_folder "$@")"
       local claude_bin
       claude_bin="$(resolve_cli claude)"
       open_terminal_command \
@@ -241,6 +315,8 @@ main() {
         "${OPEN_WITH_AI_CLAUDE_PROFILE:-Grass}"
       ;;
     codex)
+      local folder
+      folder="$(resolve_target_folder "$@")"
       local codex_bin
       codex_bin="$(resolve_cli codex)"
       open_terminal_command \
@@ -248,10 +324,29 @@ main() {
         "$(shell_quote "$codex_bin") --dangerously-bypass-approvals-and-sandbox" \
         "${OPEN_WITH_AI_CODEX_PROFILE:-Ocean}"
       ;;
+    gemini)
+      local folder
+      folder="$(resolve_target_folder "$@")"
+      local gemini_bin
+      gemini_bin="$(resolve_cli gemini)"
+      open_terminal_command \
+        "$folder" \
+        "$(shell_quote "$gemini_bin") --approval-mode=yolo" \
+        "${OPEN_WITH_AI_GEMINI_PROFILE:-Default}"
+      ;;
+    codex-app)
+      local folder
+      folder="$(resolve_folder_only "$@")"
+      open_codex_app_with_folder "$folder"
+      ;;
     devin)
+      local folder
+      folder="$(resolve_target_folder "$@")"
       open_app_with_folder "$folder" "/Applications/Devin.app"
       ;;
     antigravity)
+      local folder
+      folder="$(resolve_target_folder "$@")"
       open_app_with_folder "$folder" "/Applications/Antigravity IDE.app"
       ;;
     get-path)

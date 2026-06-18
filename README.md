@@ -6,11 +6,13 @@ macOS Finder Quick Actions for opening the selected file or folder with AI codin
 
 - `☝️ Get PATH` copies the absolute path of the selected file or folder to the clipboard.
 - `🟠 Claude Code` opens iTerm in the selected folder and runs `claude --dangerously-skip-permissions`.
-- `🔵 Codex Code` opens iTerm in the selected folder and runs `codex --dangerously-bypass-approvals-and-sandbox`.
+- `🔵 Codex CLI` opens iTerm in the selected folder and runs `codex --dangerously-bypass-approvals-and-sandbox`.
+- `🟢 Gemini CLI` opens iTerm in the selected folder and runs `gemini --approval-mode=yolo`.
+- `🔷 Codex App` opens the selected folder in Codex Desktop via `codex app <folder>`.
 - `⚪️ Devin IDE` opens the selected folder in `/Applications/Devin.app`.
 - `🟣 Antigravity IDE` opens the selected folder in `/Applications/Antigravity IDE.app`.
 
-All actions appear for files and folders. If you select a file, the AI terminal and IDE actions open the file's parent folder. `☝️ Get PATH` copies the file path itself.
+Most actions appear for files and folders. If you select a file, the AI terminal and IDE actions open the file's parent folder. `☝️ Get PATH` copies the file path itself. `🔷 Codex App` appears only for folders.
 
 ## Requirements
 
@@ -18,6 +20,8 @@ All actions appear for files and folders. If you select a file, the AI terminal 
 - iTerm installed at `/Applications/iTerm.app`.
 - Claude Code CLI available as `claude`.
 - Codex CLI available as `codex`.
+- Gemini CLI available as `gemini`.
+- Codex Desktop installed at `/Applications/Codex.app`.
 - Optional apps:
   - `/Applications/Devin.app`
   - `/Applications/Antigravity IDE.app`
@@ -56,7 +60,8 @@ If the actions do not appear immediately, restart Finder or log out and back in.
 The default iTerm profiles are:
 
 - Claude Code: `Grass`
-- Codex Code: `Ocean`
+- Codex CLI: `Ocean`
+- Gemini CLI: `Default`
 
 If those profiles do not exist in iTerm, the helper falls back to the iTerm default profile.
 
@@ -65,6 +70,7 @@ To change profiles, edit `scripts/open-with-ai`:
 ```sh
 OPEN_WITH_AI_CLAUDE_PROFILE
 OPEN_WITH_AI_CODEX_PROFILE
+OPEN_WITH_AI_GEMINI_PROFILE
 ```
 
 Then reinstall:
@@ -100,7 +106,9 @@ Remove the installed Quick Actions:
 ```sh
 rm -rf ~/Library/Services/"☝️ Get PATH.workflow"
 rm -rf ~/Library/Services/"🟠 Claude Code.workflow"
-rm -rf ~/Library/Services/"🔵 Codex Code.workflow"
+rm -rf ~/Library/Services/"🔵 Codex CLI.workflow"
+rm -rf ~/Library/Services/"🟢 Gemini CLI.workflow"
+rm -rf ~/Library/Services/"🔷 Codex App.workflow"
 rm -rf ~/Library/Services/"⚪️ Devin IDE.workflow"
 rm -rf ~/Library/Services/"🟣 Antigravity IDE.workflow"
 ```

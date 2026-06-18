@@ -35,9 +35,21 @@ actions = [
         "action": "claude",
     },
     {
-        "name": "🔵 Codex Code",
+        "name": "🔵 Codex CLI",
         "slug": "codex-code",
         "action": "codex",
+    },
+    {
+        "name": "🟢 Gemini CLI",
+        "slug": "gemini-cli",
+        "action": "gemini",
+    },
+    {
+        "name": "🔷 Codex App",
+        "slug": "codex-app",
+        "action": "codex-app",
+        "file_types": ["public.folder"],
+        "input_type": "com.apple.Automator.fileSystemObject.folder",
     },
     {
         "name": "⚪️ Devin IDE",
@@ -68,6 +80,7 @@ old_names = [
     "🔵 Codex App",
     "🔴 Codex Code",
     "👉 Get PATH",
+    "🔵 Codex Code",
 ]
 
 
