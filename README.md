@@ -55,6 +55,45 @@ In Finder, right-click a file or folder and choose one of the actions from Quick
 
 If the actions do not appear immediately, restart Finder or log out and back in. macOS caches Services.
 
+## Raycast
+
+This repo also includes Raycast Script Commands in `raycast/`.
+
+Setup:
+
+1. Install the Finder helper first:
+
+   ```sh
+   ./scripts/install-quick-actions
+   ```
+
+2. Open Raycast Settings.
+3. Go to `Extensions > Scripts > Script Commands`.
+4. Add this folder as a Script Directory:
+
+   ```sh
+   /Users/kevgut/Desktop/open-with-ai/raycast
+   ```
+
+5. Search Raycast for:
+
+   - `Get PATH`
+   - `Claude Code`
+   - `Codex CLI`
+   - `Gemini CLI`
+   - `Codex App`
+   - `Devin IDE`
+   - `Antigravity IDE`
+
+The Raycast commands use the current Finder selection. Select a file or folder in Finder, open Raycast, run the command.
+
+To make this fast, assign hotkeys in Raycast:
+
+1. Search for a command, for example `Get PATH`.
+2. Press `⌘K`.
+3. Choose `Configure Command`.
+4. Record a hotkey.
+
 ## iTerm Profiles
 
 The default iTerm profiles are:
