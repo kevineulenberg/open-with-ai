@@ -94,6 +94,27 @@ To make this fast, assign hotkeys in Raycast:
 3. Choose `Configure Command`.
 4. Record a hotkey.
 
+## Devin Alias
+
+If the Devin Desktop shell command is installed, you can create a short terminal alias for opening the current folder in Devin:
+
+```sh
+echo 'alias dd="devin-desktop ."' >> ~/.zshrc
+source ~/.zshrc
+```
+
+Then run this from any project folder:
+
+```sh
+dd
+```
+
+This expands to:
+
+```sh
+devin-desktop .
+```
+
 ## iTerm Profiles
 
 The default iTerm profiles are:
