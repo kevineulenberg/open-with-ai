@@ -115,6 +115,30 @@ This expands to:
 devin-desktop .
 ```
 
+## AI CLI Aliases
+
+You can also add short aliases for the CLI yolo commands:
+
+```sh
+cat <<'EOF' >> ~/.zshrc
+
+# AI CLI yolo launchers
+alias claude-yolo="claude --dangerously-skip-permissions"
+alias codex-yolo="codex --dangerously-bypass-approvals-and-sandbox"
+alias gemini-yolo="gemini --approval-mode=yolo"
+EOF
+
+source ~/.zshrc
+```
+
+Then use them from any project folder:
+
+```sh
+claude-yolo
+codex-yolo
+gemini-yolo
+```
+
 ## iTerm Profiles
 
 The default iTerm profiles are:
