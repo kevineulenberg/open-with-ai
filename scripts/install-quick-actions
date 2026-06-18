@@ -1,0 +1,255 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && /bin/pwd -P)"
+SOURCE_HELPER="$ROOT_DIR/scripts/open-with-ai"
+APP_SUPPORT_DIR="$HOME/Library/Application Support/OpenWithAI"
+INSTALLED_HELPER="$APP_SUPPORT_DIR/open-with-ai"
+SERVICES_DIR="$HOME/Library/Services"
+
+if [[ ! -f "$SOURCE_HELPER" ]]; then
+  printf 'Missing helper: %s\n' "$SOURCE_HELPER" >&2
+  exit 1
+fi
+
+mkdir -p "$APP_SUPPORT_DIR" "$SERVICES_DIR"
+install -m 0755 "$SOURCE_HELPER" "$INSTALLED_HELPER"
+
+export OPEN_WITH_AI_HELPER="$INSTALLED_HELPER"
+export OPEN_WITH_AI_SERVICES_DIR="$SERVICES_DIR"
+
+/usr/bin/python3 <<'PY'
+import os
+import plistlib
+import shutil
+import uuid
+from pathlib import Path
+
+helper = os.environ["OPEN_WITH_AI_HELPER"]
+services_dir = Path(os.environ["OPEN_WITH_AI_SERVICES_DIR"])
+
+actions = [
+    {
+        "name": "🟠 Claude Code",
+        "slug": "claude-code",
+        "action": "claude",
+    },
+    {
+        "name": "🔵 Codex Code",
+        "slug": "codex-code",
+        "action": "codex",
+    },
+    {
+        "name": "⚪️ Devin IDE",
+        "slug": "devin-ide",
+        "action": "devin",
+    },
+    {
+        "name": "🟣 Antigravity IDE",
+        "slug": "antigravity-ide",
+        "action": "antigravity",
+    },
+    {
+        "name": "☝️ Get PATH",
+        "slug": "get-path",
+        "action": "get-path",
+        "file_types": ["public.item"],
+        "input_type": "com.apple.Automator.fileSystemObject",
+    },
+]
+
+old_names = [
+    "Öffnen mit AI - Claude Code",
+    "Öffnen mit AI - Codex Code",
+    "Öffnen mit AI - Devin IDE",
+    "Öffnen mit AI - Antigravity IDE",
+    "Öffnen mit AI - Codex App",
+    "🟡 Claude Code",
+    "🔵 Codex App",
+    "🔴 Codex Code",
+    "👉 Get PATH",
+]
+
+
+def service_script(action: str) -> str:
+    return f'''paths=("$@")
+if [ "${{#paths[@]}}" -eq 0 ]; then
+  while IFS= read -r line; do
+    [ -n "$line" ] && paths+=("$line")
+  done
+fi
+
+"{helper}" "{action}" "${{paths[@]}}"
+'''
+
+
+def run_shell_action(action: str) -> dict:
+    input_uuid = str(uuid.uuid4()).upper()
+    output_uuid = str(uuid.uuid4()).upper()
+    action_uuid = str(uuid.uuid4()).upper()
+
+    return {
+        "action": {
+            "ActionBundlePath": "/System/Library/Automator/Run Shell Script.action",
+            "ActionName": "Run Shell Script",
+            "ActionParameters": {
+                "CheckedForUserDefaultShell": True,
+                "COMMAND_STRING": service_script(action),
+                "inputMethod": 1,
+                "shell": "/bin/bash",
+                "source": "",
+            },
+            "AMAccepts": {
+                "Container": "List",
+                "Optional": True,
+                "Types": ["com.apple.cocoa.path"],
+            },
+            "AMActionVersion": "2.0.3",
+            "AMApplication": ["Automator"],
+            "AMParameterProperties": {
+                "COMMAND_STRING": {},
+                "CheckedForUserDefaultShell": {},
+                "inputMethod": {},
+                "shell": {},
+                "source": {},
+            },
+            "AMProvides": {
+                "Container": "List",
+                "Types": ["com.apple.cocoa.string"],
+            },
+            "arguments": {
+                "0": {
+                    "default value": 0,
+                    "name": "inputMethod",
+                    "required": "0",
+                    "type": "0",
+                    "uuid": "0",
+                },
+                "1": {
+                    "default value": "",
+                    "name": "source",
+                    "required": "0",
+                    "type": "0",
+                    "uuid": "1",
+                },
+                "2": {
+                    "default value": False,
+                    "name": "CheckedForUserDefaultShell",
+                    "required": "0",
+                    "type": "0",
+                    "uuid": "2",
+                },
+                "3": {
+                    "default value": "",
+                    "name": "COMMAND_STRING",
+                    "required": "0",
+                    "type": "0",
+                    "uuid": "3",
+                },
+                "4": {
+                    "default value": "/bin/sh",
+                    "name": "shell",
+                    "required": "0",
+                    "type": "0",
+                    "uuid": "4",
+                },
+            },
+            "BundleIdentifier": "com.apple.RunShellScript",
+            "CanShowSelectedItemsWhenRun": False,
+            "CanShowWhenRun": True,
+            "Category": ["AMCategoryUtilities"],
+            "CFBundleVersion": "2.0.3",
+            "Class Name": "RunShellScriptAction",
+            "InputUUID": input_uuid,
+            "isViewVisible": True,
+            "Keywords": ["Shell", "Script", "Command", "Run", "Unix"],
+            "location": "309.500000:631.000000",
+            "nibPath": "/System/Library/Automator/Run Shell Script.action/Contents/Resources/en.lproj/main.nib",
+            "OutputUUID": output_uuid,
+            "UnlocalizedApplications": ["Automator"],
+            "UUID": action_uuid,
+        },
+        "isViewVisible": True,
+    }
+
+
+def workflow_document(item: dict) -> dict:
+    input_type = item.get("input_type", "com.apple.Automator.fileSystemObject")
+
+    return {
+        "actions": [run_shell_action(item["action"])],
+        "AMApplicationBuild": "346",
+        "AMApplicationVersion": "2.3",
+        "AMDocumentVersion": "2",
+        "connectors": {},
+        "state": {},
+        "workflowMetaData": {
+            "serviceApplicationBundleID": "com.apple.finder",
+            "serviceApplicationPath": "/System/Library/CoreServices/Finder.app",
+            "serviceInputTypeIdentifier": input_type,
+            "serviceOutputTypeIdentifier": "com.apple.Automator.nothing",
+            "serviceProcessesInput": 1,
+            "workflowTypeIdentifier": "com.apple.Automator.servicesMenu",
+        },
+    }
+
+
+def info_plist(item: dict) -> dict:
+    file_types = item.get("file_types", ["public.item"])
+
+    return {
+        "CFBundleDevelopmentRegion": "en_US",
+        "CFBundleIdentifier": f'com.local.open-with-ai.{item["slug"]}',
+        "CFBundleName": item["name"],
+        "CFBundleShortVersionString": "1.0",
+        "NSServices": [
+            {
+                "NSMenuItem": {"default": item["name"]},
+                "NSMessage": "runWorkflowAsService",
+                "NSSendFileTypes": file_types,
+            }
+        ],
+    }
+
+
+def version_plist() -> dict:
+    return {
+        "BuildVersion": "1",
+        "CFBundleShortVersionString": "1.0",
+        "CFBundleVersion": "1",
+        "ProjectName": "OpenWithAI",
+        "SourceVersion": "1",
+    }
+
+
+for old_name in old_names:
+    old_workflow_dir = services_dir / f"{old_name}.workflow"
+    if old_workflow_dir.exists():
+        shutil.rmtree(old_workflow_dir)
+
+for item in actions:
+    workflow_dir = services_dir / f'{item["name"]}.workflow'
+    if workflow_dir.exists():
+        shutil.rmtree(workflow_dir)
+
+    resources_dir = workflow_dir / "Contents" / "Resources"
+    resources_dir.mkdir(parents=True, exist_ok=True)
+
+    files = {
+        workflow_dir / "Contents" / "Info.plist": info_plist(item),
+        workflow_dir / "Contents" / "version.plist": version_plist(),
+        resources_dir / "document.wflow": workflow_document(item),
+    }
+
+    for path, data in files.items():
+        with path.open("wb") as fh:
+            plistlib.dump(data, fh, sort_keys=False)
+
+    print(workflow_dir)
+PY
+
+if [[ -x /System/Library/CoreServices/pbs ]]; then
+  /System/Library/CoreServices/pbs -flush || true
+fi
+
+printf '\nInstalled helper:\n  %s\n\nInstalled Finder Quick Actions in:\n  %s\n' "$INSTALLED_HELPER" "$SERVICES_DIR"

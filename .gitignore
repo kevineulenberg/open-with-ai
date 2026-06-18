@@ -1,0 +1,11 @@
+.DS_Store
+*.swp
+*.swo
+*.tmp
+
+# Local editor and OS metadata
+.idea/
+.vscode/
+
+# Local generated Finder workflow bundles, if copied into the repo manually
+*.workflow/

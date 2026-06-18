@@ -1,0 +1,270 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH:-}"
+
+usage() {
+  cat <<'USAGE'
+Usage:
+  open-with-ai <claude|codex|devin|antigravity|get-path> [finder-path ...]
+
+Environment:
+  OPEN_WITH_AI_TERMINAL_APP     Terminal app path. Default: /Applications/iTerm.app
+  OPEN_WITH_AI_CLAUDE_PROFILE   iTerm profile for Claude Code. Default: Grass
+  OPEN_WITH_AI_CODEX_PROFILE    iTerm profile for Codex Code. Default: Ocean
+  OPEN_WITH_AI_DRY_RUN=1        Print what would run without opening anything.
+USAGE
+}
+
+notify_error() {
+  local message="$1"
+  /usr/bin/osascript -e 'display notification "'"${message//\"/\\\"}"'" with title "Open with AI"' >/dev/null 2>&1 || true
+}
+
+shell_quote() {
+  local value="$1"
+  printf "'%s'" "${value//\'/\'\\\'\'}"
+}
+
+finder_front_folder() {
+  /usr/bin/osascript <<'APPLESCRIPT'
+tell application "Finder"
+  if (count of Finder windows) > 0 then
+    set folderAlias to target of front Finder window as alias
+    return POSIX path of folderAlias
+  else
+    return POSIX path of (path to desktop folder)
+  end if
+end tell
+APPLESCRIPT
+}
+
+finder_selected_item() {
+  /usr/bin/osascript <<'APPLESCRIPT'
+tell application "Finder"
+  set selectedItems to selection
+  if selectedItems is not {} then
+    set selectedAlias to item 1 of selectedItems as alias
+    return POSIX path of selectedAlias
+  else
+    return ""
+  end if
+end tell
+APPLESCRIPT
+}
+
+absolute_path() {
+  local candidate="$1"
+
+  if [[ "$candidate" != /* ]]; then
+    candidate="${PWD%/}/$candidate"
+  fi
+
+  while [[ "$candidate" == *"/./"* ]]; do
+    candidate="${candidate//\/.\//\/}"
+  done
+
+  if [[ "$candidate" != "/" ]]; then
+    candidate="${candidate%/}"
+  fi
+
+  printf '%s\n' "$candidate"
+}
+
+parent_path() {
+  local candidate
+  candidate="$(absolute_path "$1")"
+
+  if [[ "$candidate" == "/" ]]; then
+    printf '/\n'
+  else
+    /usr/bin/dirname "$candidate"
+  fi
+}
+
+resolve_target_folder() {
+  local candidate=""
+
+  for arg in "$@"; do
+    if [[ -n "$arg" ]]; then
+      candidate="$arg"
+      break
+    fi
+  done
+
+  if [[ -z "$candidate" ]]; then
+    candidate="$(finder_selected_item)"
+  fi
+
+  if [[ -z "$candidate" ]]; then
+    candidate="$(finder_front_folder)"
+  fi
+
+  if [[ -d "$candidate" ]]; then
+    absolute_path "$candidate"
+  else
+    parent_path "$candidate"
+  fi
+}
+
+resolve_target_paths() {
+  local paths=()
+  local candidate
+
+  for candidate in "$@"; do
+    if [[ -n "$candidate" ]]; then
+      paths+=("$(absolute_path "$candidate")")
+    fi
+  done
+
+  if [[ ${#paths[@]} -eq 0 ]]; then
+    candidate="$(finder_selected_item)"
+    if [[ -n "$candidate" ]]; then
+      paths+=("$(absolute_path "$candidate")")
+    fi
+  fi
+
+  if [[ ${#paths[@]} -eq 0 ]]; then
+    candidate="$(finder_front_folder)"
+    if [[ -n "$candidate" ]]; then
+      paths+=("$(absolute_path "$candidate")")
+    fi
+  fi
+
+  printf '%s\n' "${paths[@]}"
+}
+
+resolve_cli() {
+  local name="$1"
+  if command -v "$name" >/dev/null 2>&1; then
+    command -v "$name"
+  else
+    printf '%s' "$name"
+  fi
+}
+
+open_terminal_command() {
+  local folder="$1"
+  local command_text="$2"
+  local profile_name="$3"
+  local terminal_app="${OPEN_WITH_AI_TERMINAL_APP:-/Applications/iTerm.app}"
+
+  if [[ "${OPEN_WITH_AI_DRY_RUN:-}" == "1" ]]; then
+    printf 'terminal_app=%s\nterminal_profile=%s\nfolder=%s\ncommand=%s\n' "$terminal_app" "$profile_name" "$folder" "$command_text"
+    return 0
+  fi
+
+  if [[ ! -d "$terminal_app" ]]; then
+    notify_error "Terminal-App nicht gefunden: $terminal_app"
+    printf 'Terminal app not found: %s\n' "$terminal_app" >&2
+    return 1
+  fi
+
+  /usr/bin/osascript - "$folder" "$command_text" "$profile_name" <<'APPLESCRIPT'
+on run argv
+  set folderPath to item 1 of argv
+  set shellCommand to item 2 of argv
+  set profileName to item 3 of argv
+  set commandText to "cd " & quoted form of folderPath & " && " & shellCommand
+
+  tell application id "com.googlecode.iterm2"
+    activate
+    try
+      set openedWindow to create window with profile profileName
+    on error
+      set openedWindow to create window with default profile
+    end try
+    delay 0.2
+    tell current session of openedWindow
+      write text commandText
+    end tell
+  end tell
+end run
+APPLESCRIPT
+}
+
+open_app_with_folder() {
+  local folder="$1"
+  local app_path="$2"
+
+  if [[ ! -d "$app_path" ]]; then
+    notify_error "App nicht gefunden: $app_path"
+    printf 'App not found: %s\n' "$app_path" >&2
+    return 1
+  fi
+
+  if [[ "${OPEN_WITH_AI_DRY_RUN:-}" == "1" ]]; then
+    printf 'app=%s\nfolder=%s\n' "$app_path" "$folder"
+    return 0
+  fi
+
+  /usr/bin/open -a "$app_path" "$folder"
+}
+
+copy_paths_to_clipboard() {
+  local paths
+  paths="$(resolve_target_paths "$@")"
+
+  if [[ -z "$paths" ]]; then
+    notify_error "Kein Pfad gefunden"
+    return 1
+  fi
+
+  if [[ "${OPEN_WITH_AI_DRY_RUN:-}" == "1" ]]; then
+    printf 'clipboard=%s\n' "$paths"
+    return 0
+  fi
+
+  printf '%s\n' "$paths" | /usr/bin/pbcopy
+  /usr/bin/osascript -e 'display notification "Pfad kopiert" with title "Get PATH"' >/dev/null 2>&1 || true
+}
+
+main() {
+  if [[ $# -lt 1 ]]; then
+    usage >&2
+    return 64
+  fi
+
+  local action="$1"
+  shift
+
+  local folder
+  folder="$(resolve_target_folder "$@")"
+
+  case "$action" in
+    claude)
+      local claude_bin
+      claude_bin="$(resolve_cli claude)"
+      open_terminal_command \
+        "$folder" \
+        "$(shell_quote "$claude_bin") --dangerously-skip-permissions" \
+        "${OPEN_WITH_AI_CLAUDE_PROFILE:-Grass}"
+      ;;
+    codex)
+      local codex_bin
+      codex_bin="$(resolve_cli codex)"
+      open_terminal_command \
+        "$folder" \
+        "$(shell_quote "$codex_bin") --dangerously-bypass-approvals-and-sandbox" \
+        "${OPEN_WITH_AI_CODEX_PROFILE:-Ocean}"
+      ;;
+    devin)
+      open_app_with_folder "$folder" "/Applications/Devin.app"
+      ;;
+    antigravity)
+      open_app_with_folder "$folder" "/Applications/Antigravity IDE.app"
+      ;;
+    get-path)
+      copy_paths_to_clipboard "$@"
+      ;;
+    --help|-h|help)
+      usage
+      ;;
+    *)
+      usage >&2
+      return 64
+      ;;
+  esac
+}
+
+main "$@"
